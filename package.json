@@ -1,0 +1,11 @@
+{
+  "name": "kafka-bank-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Event-driven bank payment platform with fraud detection (Apache Kafka lab)",
+  "dependencies": {
+    "express": "^4.19.2",
+    "kafkajs": "^2.2.4",
+    "pg": "^8.12.0"
+  }
+}

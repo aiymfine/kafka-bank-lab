@@ -1,0 +1,229 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kafka Bank Platform — Architecture</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f8fafc;
+    --fg: #172033;
+    --muted: #5b6475;
+    --line: #64748b;
+    --neutral: #e2e8f0;
+    --input: #bfdbfe;
+    --process: #c7d2fe;
+    --storage: #99f6e4;
+    --external: #fde68a;
+    --risk: #fecaca;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1600px; margin: 16px auto; padding: 0 8px; }
+  svg { width: 100%; height: auto; display: block; background: var(--bg); }
+  .title { font-size: 24px; font-weight: 650; fill: var(--fg); }
+  .subtitle { font-size: 13px; fill: var(--muted); }
+  .label { font-size: 14px; font-weight: 600; fill: var(--fg); }
+  .small { font-size: 11.5px; fill: var(--muted); }
+  .pilltext { font-size: 12.5px; font-weight: 600; fill: var(--fg); }
+  .node { stroke: var(--line); stroke-width: 1; }
+  .neutral { fill: var(--neutral); }
+  .input { fill: var(--input); }
+  .process { fill: var(--process); }
+  .storage { fill: var(--storage); }
+  .external { fill: var(--external); }
+  .risk { fill: var(--risk); }
+  .edge { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  .edge-strong { stroke: var(--line); stroke-width: 2.5; fill: none; stroke-dasharray: 7 5; }
+  .edge-dlq { stroke: #b91c1c; stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+  .edge-soft { stroke: var(--line); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; opacity: 0.75; }
+  .zone { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 6 5; opacity: 0.8; }
+</style>
+<main>
+<svg viewBox="0 0 1600 1060" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569" />
+    </marker>
+    <marker id="arrowred" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b91c1c" />
+    </marker>
+  </defs>
+
+  <!-- ============ TITLE ============ -->
+  <text class="title" x="40" y="44">Event-Driven Bank Payment Platform with Fraud Detection</text>
+  <text class="subtitle" x="40" y="68">Student ID 68733 &#183; distributed systems lab &#183; 5 microservices &#183; 5 isolated databases &#183; Apache Kafka (KRaft) &#183; transactional outbox &#183; idempotent consumers &#183; DLQ</text>
+
+  <!-- ============ CONNECTORS (below nodes) ============ -->
+  <!-- client -> payment -->
+  <path class="edge" d="M200,440 L243,440" marker-end="url(#arrow)" />
+
+  <!-- payment -> topic payment-created (outbox relay) -->
+  <path class="edge" d="M450,400 C525,400 525,234 588,234" marker-end="url(#arrow)" />
+  <text class="small" x="452" y="300">publish (outbox relay)</text>
+  <text class="small" x="452" y="315">key = cardId</text>
+
+  <!-- topic payment-created -> fraud -->
+  <path class="edge" d="M830,234 L947,218" marker-end="url(#arrow)" />
+  <text class="small" x="846" y="212">consume</text>
+
+  <!-- fraud -> topic verdict -->
+  <path class="edge" d="M950,196 C885,196 885,394 832,394" marker-end="url(#arrow)" />
+  <text class="small" x="872" y="292">publish</text>
+  <text class="small" x="872" y="307">verdict</text>
+
+  <!-- topic verdict -> payment (status update) -->
+  <path class="edge" d="M590,394 C520,394 520,470 453,470" marker-end="url(#arrow)" />
+  <text class="small" x="470" y="418">verdict &#8594;</text>
+  <text class="small" x="470" y="433">COMPLETED / DECLINED</text>
+
+  <!-- topic verdict -> card -->
+  <path class="edge" d="M830,378 L947,398" marker-end="url(#arrow)" />
+
+  <!-- topic verdict -> notification -->
+  <path class="edge" d="M830,406 C905,420 905,585 947,585" marker-end="url(#arrow)" />
+
+  <!-- card -> topic card-blocked -->
+  <path class="edge" d="M950,432 C878,442 878,552 832,552" marker-end="url(#arrow)" />
+  <text class="small" x="860" y="492">publish</text>
+  <text class="small" x="860" y="507">block</text>
+
+  <!-- topic card-blocked -> notification -->
+  <path class="edge" d="M830,576 C890,590 890,612 947,612" marker-end="url(#arrow)" />
+
+  <!-- kafka -> audit (all topics) -->
+  <path class="edge-strong" d="M860,775 L947,792" marker-end="url(#arrow)" />
+  <text class="small" x="864" y="762">consumes ALL 3</text>
+  <text class="small" x="864" y="777">business topics</text>
+
+  <!-- services failure -> DLQ -->
+  <path class="edge-dlq" d="M950,532 C872,545 872,714 832,714" marker-end="url(#arrowred)" />
+  <text class="small" x="856" y="624" fill="#b91c1c">poison /</text>
+  <text class="small" x="856" y="639" fill="#b91c1c">failure &#8594; DLQ</text>
+
+  <!-- kafka ui -> kafka -->
+  <path class="edge-soft" d="M450,832 L558,856" marker-end="url(#arrow)" />
+  <text class="small" x="462" y="826">monitors</text>
+
+  <!-- ============ NODES ============ -->
+
+  <!-- Client -->
+  <rect class="node neutral" x="50" y="395" width="150" height="90" rx="8" />
+  <text class="label" x="125" y="428" text-anchor="middle">Client</text>
+  <text class="small" x="125" y="450" text-anchor="middle">curl / bank app</text>
+  <text class="small" x="125" y="466" text-anchor="middle">POST /api/payments</text>
+
+  <!-- payment-service -->
+  <rect class="node input" x="245" y="360" width="205" height="135" rx="8" />
+  <text class="label" x="347" y="390" text-anchor="middle">payment-service</text>
+  <text class="small" x="347" y="412" text-anchor="middle">REST API :8001</text>
+  <text class="small" x="347" y="432" text-anchor="middle">producer: PaymentCreated</text>
+  <text class="small" x="347" y="450" text-anchor="middle">consumer: FraudVerdictIssued</text>
+  <text class="small" x="347" y="468" text-anchor="middle">202 Accepted &#183; outbox</text>
+
+  <!-- payment DB -->
+  <rect class="node storage" x="245" y="515" width="205" height="58" rx="8" />
+  <text class="small" x="347" y="538" text-anchor="middle" font-weight="600">PostgreSQL (own)</text>
+  <text class="small" x="347" y="556" text-anchor="middle">payments &#183; outbox_events</text>
+
+  <!-- Kafka container -->
+  <rect class="zone" x="560" y="140" width="300" height="760" rx="12" />
+  <text class="label" x="710" y="168" text-anchor="middle">Apache Kafka</text>
+  <text class="small" x="710" y="186" text-anchor="middle">KRaft &#183; 3 partitions / topic</text>
+
+  <!-- topic: payment-created -->
+  <rect class="node external" x="590" y="210" width="240" height="48" rx="10" />
+  <text class="pilltext" x="710" y="230" text-anchor="middle">payments.payment-created</text>
+  <text class="small" x="710" y="247" text-anchor="middle">PaymentCreated</text>
+
+  <!-- topic: verdict -->
+  <rect class="node external" x="590" y="370" width="240" height="48" rx="10" />
+  <text class="pilltext" x="710" y="390" text-anchor="middle">fraud.verdict-issued</text>
+  <text class="small" x="710" y="407" text-anchor="middle">FraudVerdictIssued</text>
+
+  <!-- topic: card-blocked -->
+  <rect class="node external" x="590" y="530" width="240" height="48" rx="10" />
+  <text class="pilltext" x="710" y="550" text-anchor="middle">cards.card-blocked</text>
+  <text class="small" x="710" y="567" text-anchor="middle">CardBlocked</text>
+
+  <!-- DLQ -->
+  <rect class="node risk" x="590" y="690" width="240" height="48" rx="10" />
+  <text class="pilltext" x="710" y="710" text-anchor="middle">dead-letter</text>
+  <text class="small" x="710" y="727" text-anchor="middle">poison / failed messages</text>
+
+  <!-- fraud-service -->
+  <rect class="node process" x="950" y="170" width="210" height="100" rx="8" />
+  <text class="label" x="1055" y="198" text-anchor="middle">fraud-service</text>
+  <text class="small" x="1055" y="220" text-anchor="middle">rule engine :8002</text>
+  <text class="small" x="1055" y="240" text-anchor="middle">consumer: payments</text>
+  <text class="small" x="1055" y="258" text-anchor="middle">producer: verdicts</text>
+  <!-- fraud DB -->
+  <rect class="node storage" x="950" y="285" width="210" height="48" rx="8" />
+  <text class="small" x="1055" y="305" text-anchor="middle" font-weight="600">PostgreSQL (own)</text>
+  <text class="small" x="1055" y="322" text-anchor="middle">fraud_checks &#183; payments_copy</text>
+
+  <!-- card-service -->
+  <rect class="node process" x="950" y="360" width="210" height="100" rx="8" />
+  <text class="label" x="1055" y="388" text-anchor="middle">card-service</text>
+  <text class="small" x="1055" y="410" text-anchor="middle">card operations :8003</text>
+  <text class="small" x="1055" y="430" text-anchor="middle">consumer: verdicts</text>
+  <text class="small" x="1055" y="448" text-anchor="middle">producer: card blocks</text>
+  <!-- card DB -->
+  <rect class="node storage" x="950" y="475" width="210" height="48" rx="8" />
+  <text class="small" x="1055" y="495" text-anchor="middle" font-weight="600">PostgreSQL (own)</text>
+  <text class="small" x="1055" y="512" text-anchor="middle">cards</text>
+
+  <!-- notification-service -->
+  <rect class="node process" x="950" y="550" width="210" height="100" rx="8" />
+  <text class="label" x="1055" y="578" text-anchor="middle">notification-service</text>
+  <text class="small" x="1055" y="600" text-anchor="middle">SMS / PUSH :8004</text>
+  <text class="small" x="1055" y="620" text-anchor="middle">consumer: verdicts,</text>
+  <text class="small" x="1055" y="638" text-anchor="middle">card blocks</text>
+  <!-- notification DB -->
+  <rect class="node storage" x="950" y="665" width="210" height="48" rx="8" />
+  <text class="small" x="1055" y="685" text-anchor="middle" font-weight="600">PostgreSQL (own)</text>
+  <text class="small" x="1055" y="702" text-anchor="middle">notifications</text>
+
+  <!-- audit-service -->
+  <rect class="node process" x="950" y="740" width="210" height="100" rx="8" />
+  <text class="label" x="1055" y="768" text-anchor="middle">audit-service</text>
+  <text class="small" x="1055" y="790" text-anchor="middle">event store + stats :8005</text>
+  <text class="small" x="1055" y="810" text-anchor="middle">consumer: ALL topics</text>
+  <!-- audit DB -->
+  <rect class="node storage" x="950" y="855" width="210" height="48" rx="8" />
+  <text class="small" x="1055" y="875" text-anchor="middle" font-weight="600">PostgreSQL (own)</text>
+  <text class="small" x="1055" y="892" text-anchor="middle">event_store</text>
+
+  <!-- Kafka UI -->
+  <rect class="node neutral" x="245" y="800" width="205" height="62" rx="8" />
+  <text class="label" x="347" y="826" text-anchor="middle">Kafka UI</text>
+  <text class="small" x="347" y="846" text-anchor="middle">http://localhost:8090</text>
+
+  <!-- ============ FOOTER / LEGEND ============ -->
+  <rect class="node neutral" x="40" y="940" width="1520" height="100" rx="10" fill="#eef2f7" />
+  <rect width="16" height="16" x="60"  y="960" rx="3" class="input" stroke="#64748b" />
+  <text class="small" x="82"  y="973">REST service</text>
+  <rect width="16" height="16" x="210" y="960" rx="3" class="process" stroke="#64748b" />
+  <text class="small" x="232" y="973">event-driven service</text>
+  <rect width="16" height="16" x="410" y="960" rx="3" class="external" stroke="#64748b" />
+  <text class="small" x="432" y="973">Kafka topic</text>
+  <rect width="16" height="16" x="560" y="960" rx="3" class="storage" stroke="#64748b" />
+  <text class="small" x="582" y="973">service-owned database (no shared DB)</text>
+  <rect width="16" height="16" x="890" y="960" rx="3" class="risk" stroke="#64748b" />
+  <text class="small" x="912" y="973">dead-letter queue</text>
+  <rect width="16" height="16" x="1090" y="960" rx="3" class="neutral" stroke="#64748b" />
+  <text class="small" x="1112" y="973">client / tooling</text>
+
+  <text class="small" x="60" y="1008" font-weight="600">Producers (3):</text>
+  <text class="small" x="150" y="1008">payment-service, fraud-service, card-service</text>
+  <text class="small" x="60" y="1026" font-weight="600">Consumers (5):</text>
+  <text class="small" x="150" y="1026">payment-service, fraud-service, card-service, notification-service, audit-service</text>
+  <text class="small" x="850" y="1008" font-weight="600">Business events (3):</text>
+  <text class="small" x="975" y="1008">PaymentCreated &#183; FraudVerdictIssued &#183; CardBlocked</text>
+  <text class="small" x="850" y="1026" font-weight="600">System topic (1):</text>
+  <text class="small" x="975" y="1026">dead-letter</text>
+</svg>
+</main>
