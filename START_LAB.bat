@@ -10,6 +10,10 @@ wsl -d Ubuntu-22.04 -u root -- bash -c "for i in $(seq 1 45); do curl -s -m 2 ht
 echo [2/4] Starting the stack (12 containers)...
 wsl -d Ubuntu-22.04 -u root -- bash -c "cd /mnt/c/Users/aiymka/kafka-bank-lab && docker compose up -d 2>&1 | tail -5"
 
+echo [3a/4] Freeing lab ports from the WSL auto-forwarder (dllhost) if it grabbed them...
+powershell -NoProfile -Command "$holders = netstat -ano -p tcp | Select-String 'LISTENING' | Select-String ':2375\s|:800[1-5]\s|:8090\s' | ForEach-Object { ($_.ToString() -split '\s+')[-1] } | Sort-Object -Unique; foreach ($p in $holders) { $proc = Get-CimInstance Win32_Process -Filter \"ProcessId=$p\"; if ($proc -and $proc.Name -ne 'node.exe') { Write-Host ('  freeing ' + $proc.Name + ' PID ' + $p); taskkill /PID $p /F | Out-Null } }"
+timeout /t 2 /nobreak >nul
+
 echo [3/4] Starting localhost relay bridge (ports 2375, 8001-8005, 8090)...
 start "wsrelay" /min node C:\Users\aiymka\kafka-bank-lab\tools\wsrelay.js
 
